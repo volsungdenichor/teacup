@@ -17,65 +17,6 @@ struct TickMessage
 {
 };
 
-template <class T, class Pred, class = void>
-struct IsEqualityComparable : std::false_type
-{
-};
-
-template <class T, class Pred>
-struct IsEqualityComparable<T, Pred, std::void_t<decltype(std::declval<const T&>() == std::declval<const Pred&>())>>
-    : std::is_convertible<decltype(std::declval<const T&>() == std::declval<const Pred&>()), bool>
-{
-};
-
-template <class Pred, class T>
-bool matches(const T& item, const Pred& pred)
-{
-    if constexpr (IsEqualityComparable<T, Pred>::value)
-    {
-        return item == pred;
-    }
-    else if constexpr (std::is_invocable_r_v<bool, const Pred&, const T&>)
-    {
-        return std::invoke(pred, item);
-    }
-    else
-    {
-        static_assert(
-            std::is_invocable_r_v<bool, const Pred&, const T&>,
-            "matches requires equality comparison or a predicate returning a value convertible to bool");
-    }
-}
-
-struct Any
-{
-    template <class... Preds>
-    struct Impl
-    {
-        std::tuple<Preds...> preds;
-
-        template <class T>
-        bool operator()(const T& item) const
-        {
-            return std::apply([&item](const Preds&... preds) { return (matches(item, preds) || ...); }, preds);
-        }
-
-        template <class T>
-        bool friend operator|(const T& item, const Impl& impl)
-        {
-            return impl(item);
-        }
-    };
-
-    template <class... Preds>
-    auto operator()(Preds... preds) const
-    {
-        return Impl<Preds...>{ std::make_tuple(std::move(preds)...) };
-    }
-};
-
-constexpr inline auto any = Any{};
-
 enum class Country
 {
     usa,
@@ -96,7 +37,17 @@ struct Person
 
 std::string country_name(Country country)
 {
-    return country == Country::usa ? "USA" : "Czech Republic";
+    switch (country)
+    {
+        case Country::usa: return "USA";
+        case Country::czech_republic: return "Czech Republic";
+        case Country::france: return "France";
+        case Country::poland: return "Poland";
+        case Country::italy: return "Italy";
+        case Country::uk: return "UK";
+        case Country::sweden: return "Sweden";
+    }
+    return "Unknown";
 };
 
 struct World
@@ -364,8 +315,7 @@ constexpr teacup::Size terrain_size{ 24, 14 };
 Terrain terrain_at(teacup::Point p)
 {
     const int river = 8 + p.y / 3;
-    if (p.y >= 12 || p.x == river || (p.y > 0 && p.y % 3 == 0 && p.x == river - 1)
-        || (p.y >= 10 && p.x < 8))
+    if (p.y >= 12 || p.x == river || (p.y > 0 && p.y % 3 == 0 && p.x == river - 1) || (p.y >= 10 && p.x < 8))
     {
         return Terrain::water;
     }
@@ -454,15 +404,11 @@ teacup::Color terrain_pixel(teacup::Point tile, teacup::Point pixel)
         case Terrain::hills:
             base = color(y >= 2 && y <= 4 && x >= 1 && x <= 4 ? (y == 2 ? "#a5a06a" : "#66764d") : "#7d8753");
             break;
-        case Terrain::sand:
-            base = color(y == 3 && x >= 1 && x <= 3 ? "#bba374" : "#d0bd8b");
-            break;
+        case Terrain::sand: base = color(y == 3 && x >= 1 && x <= 3 ? "#bba374" : "#d0bd8b"); break;
         case Terrain::marsh:
             base = color(y == 3 && x >= 2 && x <= 4 ? "#497a78" : variation < 3 ? "#96a16b" : "#536f58");
             break;
-        case Terrain::grass:
-            base = color(variation == 0 ? "#93a66a" : "#6f8752");
-            break;
+        case Terrain::grass: base = color(variation == 0 ? "#93a66a" : "#6f8752"); break;
     }
     // A continuous road crosses the river on a timber bridge.
     if (tile.y == 7 && tile.x >= 3 && tile.x <= 20 && y >= 2 && y <= 3)
@@ -843,9 +789,8 @@ void view(const Model& m, teacup::Canvas screen)
                 if (m.show_terrain)
                 {
                     const Point selected = m.terrain.selected;
-                    widgets::Text{
-                        terrain_name(terrain_at(selected)) + " (" + std::to_string(selected.x) + ","
-                        + std::to_string(selected.y) + ") · wheel pan" }
+                    widgets::Text{ terrain_name(terrain_at(selected)) + " (" + std::to_string(selected.x) + ","
+                                   + std::to_string(selected.y) + ") · wheel pan" }
                         .style(Style{}.fg(palette::subtle()))
                         .render(content.sub_absolute(areas.get("progress")));
                 }
@@ -854,8 +799,7 @@ void view(const Model& m, teacup::Canvas screen)
                     widgets::Progress::View{}
                         .gradient(palette::accent(), Color::hex("#43bf6d"))
                         .render(
-                            widgets::Progress::State{ (m.tick % 100) / 99.0 },
-                            content.sub_absolute(areas.get("progress")));
+                            widgets::Progress::State{ (m.tick % 100) / 99.0 }, content.sub_absolute(areas.get("progress")));
                 }
 
                 const bool drawing_focused = m.events.focus().is("drawing");
