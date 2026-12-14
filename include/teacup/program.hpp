@@ -24,6 +24,8 @@ struct Options
 namespace detail
 {
 
+class Terminal;
+
 class AppBase
 {
 public:
@@ -34,6 +36,7 @@ public:
 };
 
 int run_app(AppBase& app, const Options& opts);
+int run_app(AppBase& app, const Options& opts, Terminal& term);
 
 }  // namespace detail
 

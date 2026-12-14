@@ -9,6 +9,7 @@ FetchContent_MakeAvailable(Catch2)
 add_executable(teacup_tests
     test_canvas.cpp
     test_color.cpp
+    test_color_picker.cpp
     test_drawing_area.cpp
     test_focus.cpp
     test_glyph.cpp
@@ -16,6 +17,7 @@ add_executable(teacup_tests
     test_layout.cpp
     test_layout_tree.cpp
     test_list.cpp
+    test_program.cpp
     test_showcase_keys.cpp
     test_table.cpp
     test_tile_map.cpp

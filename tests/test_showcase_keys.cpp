@@ -5,6 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "teacup/detail/input_decoder.hpp"
+
 using namespace teacup;
 
 namespace
@@ -13,7 +15,7 @@ namespace
 Model fresh_model()
 {
     Model initial;
-    initial.menu.items = { "overview", "raycaster", "people", "terrain map", "progress" };
+    initial.menu.items = { "overview", "raycaster", "people", "terrain map", "progress", "color picker" };
     initial.people.items = {
         { "Name: McEnroe", Country::usa, true },
         { "Name: Agassi", Country::usa, true },
@@ -147,6 +149,91 @@ TEST_CASE("showcase terrain mode selects tiles without steering the raycaster")
     CHECK_FALSE(m.show_terrain);
     step(KeyEvent{ Key::right });
     CHECK(m.raycaster.angle > before.angle);
+}
+
+TEST_CASE("showcase color picker edits hex without leaving the widget")
+{
+    Model m = fresh_model();
+    auto step = [&](const Message& message) { m = update(std::move(m), message).model; };
+    step(KeyEvent{ Key::none });
+    m.menu.selected = 5;
+    step(KeyEvent{ Key::enter });
+    REQUIRE(m.show_color_picker);
+    REQUIRE(m.events.focus().is("drawing"));
+    step(KeyEvent{ Key::down });
+    step(KeyEvent{ Key::down });
+    step(KeyEvent{ Key::down });
+    REQUIRE(m.color_picker.editing_hex);
+    const Rect drawing = layout::resolve(showcase_tree(), Rect::from_size(m.screen_size)).get("drawing");
+    REQUIRE(drawing.height() >= 4);
+    Surface frame{ m.screen_size };
+    view(m, Canvas{ frame });
+    CHECK(frame.at(drawing.origin() + Point{ 0, 3 }).glyph.utf8() == ">");
+    step(KeyEvent{ Key::tab });
+    view(m, Canvas{ frame });
+    CHECK(frame.at(drawing.origin() + Point{ 0, 3 }).glyph.utf8() == " ");
+    step(KeyEvent{ Key::tab, {}, Modifier::shift });
+    REQUIRE(m.events.focus().is("drawing"));
+    for (int i = 0; i < 7; ++i)
+    {
+        step(KeyEvent{ Key::backspace });
+    }
+    step(PasteEvent{ "336699" });
+    CHECK(m.color_picker.color == Color::rgb(0x33, 0x66, 0x99));
+    step(KeyEvent{ Key::enter });
+    CHECK_FALSE(m.color_picker.editing_hex);
+    CHECK(m.events.focus().is("drawing"));
+    step(KeyEvent{ Key::right });
+    CHECK(m.color_picker.color == Color::rgb(0x33, 0x66, 0x9a));
+    step(KeyEvent{ Key::enter });
+    CHECK(m.events.focus().is("menu"));
+    CHECK(m.menu.selected == 5);
+}
+
+TEST_CASE("showcase color picker responds to decoded mouse clicks at resized coordinates")
+{
+    Model m = fresh_model();
+    auto step = [&](const Message& message) { m = update(std::move(m), message).model; };
+    step(ResizeEvent{ Size{ 120, 40 } });
+    m.menu.selected = 5;
+    step(KeyEvent{ Key::enter });
+    REQUIRE(m.show_color_picker);
+    REQUIRE(m.events.focus().is("drawing"));
+    const Rect drawing = layout::resolve(showcase_tree(), Rect::from_size(m.screen_size)).get("drawing");
+    REQUIRE(drawing.width() >= 18);
+    REQUIRE(drawing.height() >= 4);
+
+    detail::InputDecoder decoder;
+    const auto click = [&](Point point)
+    {
+        const std::string report = "\x1b[<0;" + std::to_string(point.x + 1) + ";" + std::to_string(point.y + 1) + "M";
+        const auto messages = decoder.feed(report);
+        REQUIRE(messages.size() == 1);
+        step(messages.front());
+    };
+
+    m.events.focus().set("menu");
+    click(drawing.origin() + Point{ 2, 3 });
+    REQUIRE(m.events.focus().is("drawing"));
+    REQUIRE(m.color_picker.editing_hex);
+    CHECK(m.color_picker.hex_input.focused);
+    Surface frame{ m.screen_size };
+    view(m, Canvas{ frame });
+    CHECK(frame.at(drawing.origin() + Point{ 0, 3 }).glyph.utf8() == ">");
+    step(KeyEvent{ Key::end });
+    step(KeyEvent{ Key::backspace });
+    step(KeyEvent{ Key::character, "1" });
+    CHECK(m.color_picker.color == Color::hex("#7d56f1"));
+
+    click(drawing.origin() + Point{ 16, 2 });
+    CHECK_FALSE(m.color_picker.editing_hex);
+    CHECK(m.color_picker.selected_channel == 2);
+    CHECK(m.color_picker.color == Color::hex("#7d56ff"));
+    view(m, Canvas{ frame });
+    CHECK(frame.at(drawing.origin() + Point{ 0, 2 }).glyph.utf8() == ">");
+    click(drawing.origin() + Point{ 5, 0 });
+    CHECK(m.color_picker.selected_channel == 0);
+    CHECK(m.color_picker.color == Color::hex("#0056ff"));
 }
 
 TEST_CASE("showcase terrain stays renderable and selection visible after resizing")

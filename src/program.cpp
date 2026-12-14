@@ -182,15 +182,19 @@ int run_app(AppBase& app, const Options& opts)
     {
         return 1;
     }
+    return run_app(app, opts, *term);
+}
 
-    terminal_guard guard{ *term, opts };
-    Renderer render{ *term, opts.profile };
+int run_app(AppBase& app, const Options& opts, Terminal& term)
+{
+    terminal_guard guard{ term, opts };
+    Renderer render{ term, opts.profile };
     InputDecoder decoder;
 
     auto box = std::make_shared<Mailbox>();
     auto pending = std::make_shared<std::atomic<int>>(0);
 
-    Surface frame{ term->size() };
+    Surface frame{ term.size() };
     bool dirty = true;
     bool running = true;
 
@@ -214,7 +218,7 @@ int run_app(AppBase& app, const Options& opts)
         }
         if (const auto* cursor = msg_cast<SetCursorVisibleMessage>(msg))
         {
-            term->set_cursor_visible(cursor->visible);
+            term.set_cursor_visible(cursor->visible);
             return;
         }
         if (const auto* mouse = msg_cast<SetMouseEnabledMessage>(msg))
@@ -232,17 +236,18 @@ int run_app(AppBase& app, const Options& opts)
     };
 
     handle(Message{ StartEvent{} });
+    handle(Message{ ResizeEvent{ frame.size() } });
     spawn(app.init(), box, pending);
 
     const int timeout_ms = static_cast<int>(opts.frame_interval.count());
 
     while (running)
     {
-        const auto [bytes, resized] = term->read(timeout_ms);
+        const auto [bytes, resized] = term.read(timeout_ms);
 
         if (resized)
         {
-            handle(Message{ ResizeEvent{ term->size() } });
+            handle(Message{ ResizeEvent{ term.size() } });
         }
         if (!bytes.empty())
         {
@@ -274,7 +279,7 @@ int run_app(AppBase& app, const Options& opts)
             break;
         }
 
-        const Size current = term->size();
+        const Size current = term.size();
         if (current != frame.size())
         {
             handle(Message{ ResizeEvent{ current } });

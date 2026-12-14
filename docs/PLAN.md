@@ -149,8 +149,33 @@ does not set an explicit order.
 - `style` helpers: `bold`, `dim`, `italic`, `underline`, `reverse`, `strikethrough`.
 - Widgets: `block` (border/title/padding), `text` (wrap + align), `spinner`,
   `progress` (gradient fill), `list`, `table`, `viewport`, `text_input`, `tabs`,
-  `drawing_area` (free-form content drawn in its own coordinates, scrolled
+  `color_picker` (keyboard- and mouse-adjustable RGB channels), `drawing_area`
+  (free-form content drawn in its own coordinates, scrolled
   within the widget), `status_bar`.
+
+The showcase's **color picker** menu entry demonstrates direct RGB editing,
+including channel selection, slider clicks, and a live hex/color preview.
+In `widgets::ColorPicker`, down from the blue slider or a click on the hex value
+opens a text editor. Enter closes it when the value is valid; up or Escape
+returns to the sliders, discarding any incomplete or invalid text. Six hex
+digits, with an optional `#`, update the color and sliders immediately.
+Slider changes are reflected in the hex value. Paste events can be passed to
+the view's `update` overload while the editor is active. Set
+`ColorPicker::View::focused()` from the parent widget's focus to show or hide
+the selection and editor focus indicators.
+
+`widgets::TextEdit` is a reusable single-line text field built on `TextInput`.
+It renders a bracketed field, with a `>` marker and highlighted border when
+focused. A left mouse press on the field sets `State::focused`; a left press
+elsewhere clears it without consuming the event. Forward mouse presses to all
+fields for this behavior. When using a router, pass its focus to
+`View::focused(bool)` as the authoritative rendering override, including for
+keyboard focus changes. Route key and paste events to the focused field.
+The field uses one row and needs at least four columns to display editable text.
+
+The runtime sends a `ResizeEvent` with the initial terminal size after
+`StartEvent` and before `init`, so application layout and mouse hit testing use
+the same dimensions as the first frame.
 
 ### Selectable tile maps
 

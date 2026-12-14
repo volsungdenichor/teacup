@@ -446,8 +446,10 @@ struct Model
     teacup::widgets::Tabs::State tabs;
     teacup::widgets::Viewport::State viewport;
     teacup::widgets::DrawingArea::State drawing;
+    teacup::widgets::ColorPicker::State color_picker;
     Raycaster raycaster;
     bool show_terrain = false;
+    bool show_color_picker = false;
     teacup::widgets::TileMap::State terrain{ { 10, 7 }, {} };
     teacup::widgets::Spinner::State spinner;
     teacup::widgets::List<Person>::State people;
@@ -568,6 +570,7 @@ teacup::UpdateResult<Model> update(Model m, const teacup::Message& message)
     teacup::widgets::Tabs::View tabs_view;
     const teacup::widgets::Viewport::View viewport_view;
     teacup::widgets::List<Person>::View people_view;
+    const teacup::widgets::ColorPicker::View color_picker_view;
     const teacup::layout::Areas areas = teacup::layout::resolve(showcase_tree(), teacup::Rect::from_size(m.screen_size));
     people_view.item_height(3).viewport_height(areas.get("people").height());
     const teacup::widgets::DrawingArea::View scene_view = drawing_view(m.raycaster, areas.get("drawing").size());
@@ -575,9 +578,10 @@ teacup::UpdateResult<Model> update(Model m, const teacup::Message& message)
 
     const auto activate_menu = [&]
     {
-        if (m.menu.selected == 1 || m.menu.selected == 3)
+        if (m.menu.selected == 1 || m.menu.selected == 3 || m.menu.selected == 5)
         {
             m.show_terrain = m.menu.selected == 3;
+            m.show_color_picker = m.menu.selected == 5;
             if (m.show_terrain)
             {
                 map_view.ensure_visible(m.terrain);
@@ -600,6 +604,11 @@ teacup::UpdateResult<Model> update(Model m, const teacup::Message& message)
     {
         m.events.add("drawing", teacup::route_keys(m.terrain, map_view));
         m.events.add("drawing", teacup::route_mouse(m.terrain, map_view, "drawing"));
+    }
+    else if (m.show_color_picker)
+    {
+        m.events.add("drawing", teacup::route_keys(m.color_picker, color_picker_view));
+        m.events.add("drawing", teacup::route_mouse(m.color_picker, color_picker_view, "drawing"));
     }
     else
     {
@@ -653,6 +662,15 @@ teacup::UpdateResult<Model> update(Model m, const teacup::Message& message)
         return teacup::next(m, tick());
     }
 
+    if (const auto* paste = teacup::msg_cast<teacup::PasteEvent>(message))
+    {
+        if (m.show_color_picker && m.events.focus().is("drawing"))
+        {
+            color_picker_view.update(m.color_picker, *paste);
+        }
+        return teacup::next(m);
+    }
+
     if (const auto* key = teacup::msg_cast<teacup::KeyEvent>(message))
     {
         m.last_key = key->name();
@@ -662,13 +680,13 @@ teacup::UpdateResult<Model> update(Model m, const teacup::Message& message)
         }
 
         const std::string was_focused = m.events.focus().focused();
-        if (was_focused == "drawing" && !m.show_terrain && steer(m.raycaster, *key))
+        if (was_focused == "drawing" && !m.show_terrain && !m.show_color_picker && steer(m.raycaster, *key))
         {
             return teacup::next(m);
         }
         const bool consumed = m.events.route(message, areas);
 
-        if (key->code == teacup::Key::enter)
+        if (key->code == teacup::Key::enter && !(was_focused == "drawing" && m.show_color_picker && consumed))
         {
             if (was_focused == "menu")
             {
@@ -676,13 +694,15 @@ teacup::UpdateResult<Model> update(Model m, const teacup::Message& message)
             }
             else
             {
-                m.menu.selected = was_focused == "drawing" ? (m.show_terrain ? 3 : 1) : was_focused == "people" ? 2 : 0;
+                m.menu.selected = was_focused == "drawing"
+                                      ? (m.show_terrain ? 3 : m.show_color_picker ? 5 : 1)
+                                      : was_focused == "people" ? 2 : 0;
                 m.events.focus().set("menu");
             }
             return teacup::next(m);
         }
 
-        if (was_focused == "drawing" && (consumed || m.show_terrain))
+        if (was_focused == "drawing" && (consumed || m.show_terrain || m.show_color_picker))
         {
             return teacup::next(m);
         }
@@ -810,7 +830,11 @@ void view(const Model& m, teacup::Canvas screen)
                 {
                     title = drawing_focused ? " terrain · arrows/hjkl · click " : " terrain ";
                 }
-                if (!m.show_terrain && scroll != Point{})
+                else if (m.show_color_picker)
+                {
+                    title = drawing_focused ? " color · down: hex · enter: done " : " color picker ";
+                }
+                if (!m.show_terrain && !m.show_color_picker && scroll != Point{})
                 {
                     title += "@" + std::to_string(scroll.x) + "," + std::to_string(scroll.y) + " ";
                 }
@@ -825,6 +849,10 @@ void view(const Model& m, teacup::Canvas screen)
                             if (m.show_terrain)
                             {
                                 terrain_view(drawing_area.size()).render(m.terrain, drawing_area);
+                            }
+                            else if (m.show_color_picker)
+                            {
+                                widgets::ColorPicker::View{}.focused(drawing_focused).render(m.color_picker, drawing_area);
                             }
                             else
                             {
@@ -844,7 +872,7 @@ void view(const Model& m, teacup::Canvas screen)
 int main()
 {
     Model model;
-    model.menu.items = { "overview", "raycaster", "people", "terrain map", "progress" };
+    model.menu.items = { "overview", "raycaster", "people", "terrain map", "progress", "color picker" };
     model.tabs.selected = 0;
     model.viewport.lines = { "viewport", "scrollable", "content", "lives", "inside", "a", "small", "window" };
     model.people.items = {
